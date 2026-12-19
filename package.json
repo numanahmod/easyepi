@@ -9,6 +9,11 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "dexie": "^4.4.7",
+    "jose": "^6.3.1",
+    "lucide-react": "^1.89.0",
+    "mongoose": "^9.13.4",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1"
