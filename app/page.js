@@ -778,6 +778,9 @@ const summaryResponse = await fetch(
 
           <footer className="py-8 text-center text-xs text-slate-400">
             EasyEPI Management System
+            <span className="text-xs">
+                  <p>Developed By: Numan Ahmod </p>
+                </span>
           </footer>
         </div>
       </main>

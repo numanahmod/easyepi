@@ -285,7 +285,7 @@ export default function LoginPage() {
               <div className="flex items-center justify-center gap-2 text-slate-400">
                 <HeartPulse size={15} className="text-emerald-500" />
                 <span className="text-xs">
-                  EasyEPI · Secure Access
+                  <p>Developed By: Numan Ahmod </p>
                 </span>
               </div>
             </div>
