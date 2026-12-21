@@ -586,50 +586,76 @@ export default function PopulationClient() {
     }
   };
 
+  // পরিবার নম্বর অনুযায়ী সাজানো এবং একই পরিবারের মধ্যে
+  // ব্যক্তির ক্রমিক নম্বর অনুযায়ী সাজানো।
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return people.filter((person) => {
-      const age = calculateAge(person.dateOfBirth);
-      const ageInMonths = calculateAgeInMonths(person.dateOfBirth);
+    const collator = new Intl.Collator("bn", {
+      numeric: true,
+      sensitivity: "base",
+    });
 
-      const matchesSearch =
-        !query ||
-        [
-          person.personName,
-          person.personSerial,
-          person.householdNumber,
-          person.householdId?.householdNumber,
-          person.guardianName,
-          person.village,
-          person.mobile,
-        ].some((value) =>
-          String(value || "").toLowerCase().includes(query)
+    return people
+      .filter((person) => {
+        const age = calculateAge(person.dateOfBirth);
+        const ageInMonths = calculateAgeInMonths(person.dateOfBirth);
+
+        const matchesSearch =
+          !query ||
+          [
+            person.personName,
+            person.personSerial,
+            person.householdNumber,
+            person.householdId?.householdNumber,
+            person.guardianName,
+            person.village,
+            person.mobile,
+          ].some((value) =>
+            String(value || "").toLowerCase().includes(query)
+          );
+
+        const matchesGender =
+          genderFilter === "সব" || person.gender === genderFilter;
+
+        let matchesAge = true;
+
+        if (ageFilter === "শিশু (০-১৫ মাস)") {
+          matchesAge = ageInMonths !== "" && ageInMonths <= 15;
+        } else if (ageFilter === "প্রাপ্তবয়স্ক (১৮+)") {
+          matchesAge = age !== "" && age >= 18;
+        } else if (ageFilter === "০-৫") {
+          matchesAge = age !== "" && age <= 5;
+        } else if (ageFilter === "৬-১৭") {
+          matchesAge = age !== "" && age >= 6 && age <= 17;
+        } else if (ageFilter === "১৮-৪৯") {
+          matchesAge = age !== "" && age >= 18 && age <= 49;
+        } else if (ageFilter === "৫০-৫৯") {
+          matchesAge = age !== "" && age >= 50 && age <= 59;
+        } else if (ageFilter === "৬০+") {
+          matchesAge = age !== "" && age >= 60;
+        }
+
+        return matchesSearch && matchesGender && matchesAge;
+      })
+      .sort((a, b) => {
+        const familyA =
+          a.householdNumber || a.householdId?.householdNumber || "";
+        const familyB =
+          b.householdNumber || b.householdId?.householdNumber || "";
+
+        const familyCompare = collator.compare(
+          String(familyA),
+          String(familyB)
         );
 
-      const matchesGender =
-        genderFilter === "সব" || person.gender === genderFilter;
+        if (familyCompare !== 0) return familyCompare;
 
-      let matchesAge = true;
-
-      if (ageFilter === "শিশু (০-১৫ মাস)") {
-        matchesAge = ageInMonths !== "" && ageInMonths <= 15;
-      } else if (ageFilter === "প্রাপ্তবয়স্ক (১৮+)") {
-        matchesAge = age !== "" && age >= 18;
-      } else if (ageFilter === "০-৫") {
-        matchesAge = age !== "" && age <= 5;
-      } else if (ageFilter === "৬-১৭") {
-        matchesAge = age !== "" && age >= 6 && age <= 17;
-      } else if (ageFilter === "১৮-৪৯") {
-        matchesAge = age !== "" && age >= 18 && age <= 49;
-      } else if (ageFilter === "৫০-৫৯") {
-        matchesAge = age !== "" && age >= 50 && age <= 59;
-      } else if (ageFilter === "৬০+") {
-        matchesAge = age !== "" && age >= 60;
-      }
-
-      return matchesSearch && matchesGender && matchesAge;
-    });
+        return collator.compare(
+          String(a.personSerial || ""),
+          String(b.personSerial || "")
+        );
+      });
   }, [people, search, genderFilter, ageFilter]);
 
   const totalMale = people.filter(
@@ -886,10 +912,10 @@ export default function PopulationClient() {
             >
               <option value="সব">সকল বয়স</option>
               <option value="শিশু (০-১৫ মাস)">শিশু (০-১৫ মাস)</option>
-              <option value="প্রাপ্তবয়স্ক (১৮+)">প্রাপ্তবয়স্ক (১৮+ বছর)</option>
+
               <option value="০-৫">০-৫ বছর</option>
-              <option value="৬-১৭">৬-১৭ বছর</option>
-              <option value="১৮-৪৯">১৮-৪৯ বছর</option>
+              <option value="১০-১১">১০-১১ বছর</option>
+              <option value="১৫-৪৯">১৫-৪৯ বছর</option>
               <option value="৫০-৫৯">৫০-৫৯ বছর</option>
               <option value="৬০+">৬০ বছর বা বেশি</option>
             </select>
