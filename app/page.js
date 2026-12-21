@@ -537,11 +537,12 @@ const summaryResponse = await fetch(
           {/* Creator Profile */}
           <section className="mb-8 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
             <div className="flex flex-col items-center gap-5 p-5 sm:flex-row sm:p-6">
-              <Image
+             <Image
   src="/numan-ahmod.jpg"
   alt="Numan Ahmod"
   width={128}
   height={128}
+  loading="eager"
   className="h-32 w-32 rounded-2xl border-4 border-teal-50 object-cover object-top shadow-sm"
 />
 
