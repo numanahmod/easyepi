@@ -58,7 +58,7 @@ const vaccineSchedule = [
   {
     age: "৬ সপ্তাহ",
     title: "প্রথম ডোজ",
-    vaccines: ["Penta-1", "OPV-1", "PCV-1", "fIPV-1"],
+    vaccines: ["Penta-1", "OPV-1", "PCV-1", ],
     description: "প্রাথমিক টিকাদান শুরু।",
     color: "teal",
   },
@@ -72,14 +72,14 @@ const vaccineSchedule = [
   {
     age: "১৪ সপ্তাহ",
     title: "তৃতীয় ডোজ",
-    vaccines: ["Penta-3", "OPV-3", "PCV-3", "fIPV-2"],
+    vaccines: ["Penta-3", "OPV-3", "PCV-3", "fIPV-1" ],
     description: "প্রাথমিক সিরিজ সম্পন্ন।",
     color: "purple",
   },
   {
     age: "৯ মাস",
     title: "হাম-রুবেলা",
-    vaccines: ["MR-1"],
+    vaccines: ["MR-1", "fIPV-2"],
     description: "হাম ও রুবেলা প্রতিরোধে।",
     color: "orange",
   },

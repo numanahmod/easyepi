@@ -83,10 +83,134 @@ function toEnglishNumber(value) {
   );
 }
 
+// বাংলা/ইংরেজি যেকোনো সংখ্যা থেকে শুধু ডিজিট নেওয়া।
+function getEnglishDigits(value) {
+  return toEnglishNumber(value).replace(/[^0-9]/g, "");
+}
+
+// তারিখের ইনপুট DD/MM/YYYY ফরম্যাটে সাজানো।
+function formatManualDate(value) {
+  const digits = getEnglishDigits(value).slice(0, 8);
+
+  let result = digits;
+
+  if (digits.length > 2) {
+    result = `${digits.slice(0, 2)}/${digits.slice(2)}`;
+  }
+
+  if (digits.length > 4) {
+    result = `${digits.slice(0, 2)}/${digits.slice(
+      2,
+      4
+    )}/${digits.slice(4)}`;
+  }
+
+  return toBanglaNumber(result);
+}
+
+// DD/MM/YYYY তারিখ যাচাই করে YYYY-MM-DD তৈরি।
+function parseManualDate(value) {
+  const digits = getEnglishDigits(value);
+
+  if (digits.length !== 8) return "";
+
+  const day = Number(digits.slice(0, 2));
+  const month = Number(digits.slice(2, 4));
+  const year = Number(digits.slice(4, 8));
+
+  if (year < 1000 || year > 9999) return "";
+  if (month < 1 || month > 12) return "";
+  if (day < 1 || day > 31) return "";
+
+  const date = new Date(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return "";
+  }
+
+  return `${year}-${String(month).padStart(2, "0")}-${String(
+    day
+  ).padStart(2, "0")}`;
+}
+
+// ডেটাবেজের YYYY-MM-DD তারিখকে ইনপুটের DD/MM/YYYY-এ দেখানো।
+function isoToManualDate(value) {
+  if (!value) return "";
+
+  const text = String(value).slice(0, 10);
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+
+  if (!match) return "";
+
+  return toBanglaNumber(`${match[3]}/${match[2]}/${match[1]}`);
+}
+
+// তারিখ লেখার জন্য পুনর্ব্যবহারযোগ্য ইনপুট।
+// deferIncomplete=true হলে সম্পূর্ণ তারিখ না হওয়া পর্যন্ত API-তে কিছু পাঠায় না।
+function ManualDateInput({
+  value = "",
+  onChange,
+  onBlur,
+  className = "",
+  title = "",
+  placeholder = "দিন/মাস/বছর",
+  deferIncomplete = false,
+}) {
+  const [text, setText] = useState(isoToManualDate(value));
+
+  useEffect(() => {
+    setText(isoToManualDate(value));
+  }, [value]);
+
+  function handleChange(event) {
+    const formatted = formatManualDate(event.target.value);
+
+    setText(formatted);
+
+    const digits = getEnglishDigits(formatted);
+
+    if (digits.length === 8) {
+      const parsed = parseManualDate(formatted);
+
+      if (parsed) {
+        onChange?.(parsed);
+      } else if (!deferIncomplete) {
+        onChange?.("");
+      }
+
+      return;
+    }
+
+    if (!deferIncomplete) {
+      onChange?.("");
+    } else if (digits.length === 0) {
+      onChange?.("");
+    }
+  }
+
+  return (
+    <input
+      type="text"
+      value={text}
+      onChange={handleChange}
+      onBlur={onBlur}
+      className={className}
+      title={title || "তারিখ লিখুন: দিন/মাস/বছর"}
+      placeholder={placeholder}
+      inputMode="numeric"
+      autoComplete="off"
+    />
+  );
+}
+
 function formatDate(value) {
   if (!value) return "";
 
-  const parts = String(value).split("-");
+  const parts = String(value).slice(0, 10).split("-");
 
   if (parts.length !== 3) return value;
 
@@ -248,7 +372,6 @@ function getEligibleVaccines(person, referenceDate) {
   const vaccinations = person.vaccinations || {};
   const eligible = [];
 
-  // HPV: ১০–১৪ বছর বয়সে এক ডোজ।
   if (
     age !== null &&
     age >= 10 &&
@@ -258,7 +381,6 @@ function getEligibleVaccines(person, referenceDate) {
     eligible.push(VACCINES.find((vaccine) => vaccine.key === "hpv"));
   }
 
-  // Td: ১৫–৪৯ বছর বয়সীদের জন্য।
   if (age === null || age < 15 || age > 49) {
     return eligible.filter(Boolean);
   }
@@ -502,7 +624,7 @@ export default function WomenClient() {
     }
 
     if (field === "registrationDate") {
-      if (!value) return "রেজিস্ট্রেশনের তারিখ নির্বাচন করুন।";
+      if (!value) return "রেজিস্ট্রেশনের তারিখ লিখুন।";
 
       if (value > today) {
         return "ভবিষ্যতের তারিখ দেওয়া যাবে না।";
@@ -568,12 +690,14 @@ export default function WomenClient() {
     }
 
     if (field === "mobile") {
-      if (!String(value || "").trim()) {
+      const mobile = getEnglishDigits(value);
+
+      if (!mobile) {
         return "মোবাইল নম্বর লিখুন।";
       }
 
-      if (!/^[0-9]{11}$/.test(value.trim())) {
-        return "ইংরেজি সংখ্যায় ১১ ডিজিটের মোবাইল নম্বর লিখুন।";
+      if (!/^[0-9]{11}$/.test(mobile)) {
+        return "বাংলা সংখ্যায় ১১ ডিজিটের মোবাইল নম্বর লিখুন।";
       }
     }
 
@@ -687,7 +811,10 @@ export default function WomenClient() {
     setForm({
       ...emptyForm,
       ...person,
-      age: person.age ? String(person.age) : "",
+      mobile: toBanglaNumber(
+        getEnglishDigits(person.mobile || "")
+      ),
+      age: person.age ? toBanglaNumber(person.age) : "",
       pregnancyStatus: person.pregnancyStatus === true,
       vaccinations: {
         ...emptyForm.vaccinations,
@@ -743,6 +870,7 @@ export default function WomenClient() {
     try {
       const payload = {
         ...form,
+        mobile: getEnglishDigits(form.mobile),
         age: form.age ? toEnglishNumber(form.age) : "",
         blockCode: block,
       };
@@ -849,7 +977,6 @@ export default function WomenClient() {
         throw new Error(data.message || "টিকার তারিখ সংরক্ষণ হয়নি।");
       }
 
-      // API থেকে পাওয়া আপডেটেড রেকর্ড দিয়ে শুধু একটি row পরিবর্তন।
       const updatedWoman = data.woman || {
         ...person,
         vaccinations: updatedVaccinations,
@@ -869,6 +996,7 @@ export default function WomenClient() {
 
   const filteredWomen = useMemo(() => {
     const term = search.trim().toLowerCase();
+    const englishTerm = toEnglishNumber(term);
 
     if (!term) return women;
 
@@ -880,13 +1008,17 @@ export default function WomenClient() {
         person.village,
         person.mobile,
         person.eTikaId,
-      ].some((value) =>
-        String(value || "").toLowerCase().includes(term)
-      )
+      ].some((value) => {
+        const text = String(value || "").toLowerCase();
+
+        return (
+          text.includes(term) ||
+          toEnglishNumber(text).includes(englishTerm)
+        );
+      })
     );
   }, [women, search]);
 
-  // নির্বাচিত সেশনের তারিখ অনুযায়ী টিকা পাওয়ার যোগ্যদের তালিকা।
   const tallyPeople = useMemo(() => {
     return women
       .map((person) => {
@@ -1216,7 +1348,9 @@ export default function WomenClient() {
 
                           <td className="p-3">{person.guardianName}</td>
                           <td className="p-3">{person.village}</td>
-                          <td className="p-3">{person.mobile}</td>
+                          <td className="p-3">
+                            {toBanglaNumber(person.mobile || "")}
+                          </td>
 
                           <td className="p-3">
                             <span
@@ -1232,19 +1366,19 @@ export default function WomenClient() {
 
                           {VACCINES.map((vaccine) => (
                             <td key={vaccine.key} className="p-2">
-                              <input
-                                type="date"
+                              <ManualDateInput
                                 value={
                                   person.vaccinations?.[vaccine.key] || ""
                                 }
-                                onChange={(event) =>
+                                onChange={(date) =>
                                   saveVaccineDate(
                                     person,
                                     vaccine.key,
-                                    event.target.value
+                                    date
                                   )
                                 }
-                                className="w-32 rounded-lg border border-slate-200 p-1.5 text-xs"
+                                deferIncomplete
+                                className="w-36 rounded-lg border border-slate-200 p-1.5 text-xs"
                                 title={`${vaccine.label} প্রদানের তারিখ`}
                               />
                             </td>
@@ -1331,15 +1465,13 @@ export default function WomenClient() {
                   required
                   error={fieldError("registrationDate")}
                 >
-                  <input
-                    type="date"
+                  <ManualDateInput
                     value={form.registrationDate}
-                    onChange={(event) =>
-                      updateField("registrationDate", event.target.value)
+                    onChange={(value) =>
+                      updateField("registrationDate", value)
                     }
                     onBlur={() => touchField("registrationDate")}
                     className={fieldClass("registrationDate")}
-                    title="রেজিস্ট্রেশনের তারিখ নির্বাচন করুন"
                   />
                 </Field>
 
@@ -1385,15 +1517,13 @@ export default function WomenClient() {
                   label="জন্মতারিখ"
                   error={fieldError("dateOfBirth")}
                 >
-                  <input
-                    type="date"
+                  <ManualDateInput
                     value={form.dateOfBirth}
-                    onChange={(event) =>
-                      updateField("dateOfBirth", event.target.value)
+                    onChange={(value) =>
+                      updateField("dateOfBirth", value)
                     }
                     onBlur={() => touchField("dateOfBirth")}
                     className={fieldClass("dateOfBirth")}
-                    title="জন্মতারিখ নির্বাচন করুন"
                   />
                 </Field>
 
@@ -1401,7 +1531,12 @@ export default function WomenClient() {
                   <input
                     value={form.age}
                     onChange={(event) =>
-                      updateField("age", event.target.value)
+                      updateField(
+                        "age",
+                        toBanglaNumber(
+                          getEnglishDigits(event.target.value).slice(0, 3)
+                        )
+                      )
                     }
                     onBlur={() => touchField("age")}
                     className={fieldClass("age")}
@@ -1450,11 +1585,16 @@ export default function WomenClient() {
                   <input
                     value={form.mobile}
                     onChange={(event) =>
-                      updateField("mobile", event.target.value)
+                      updateField(
+                        "mobile",
+                        toBanglaNumber(
+                          getEnglishDigits(event.target.value).slice(0, 11)
+                        )
+                      )
                     }
                     onBlur={() => touchField("mobile")}
                     className={fieldClass("mobile")}
-                    placeholder="১১ ডিজিটের নম্বর (017XXXXXXXX)"
+                    placeholder="১১ ডিজিটের মোবাইল নম্বর"
                     maxLength={11}
                     inputMode="numeric"
                   />
@@ -1491,15 +1631,14 @@ export default function WomenClient() {
                       label={`${vaccine.label} প্রদানের তারিখ`}
                       error={fieldError(field)}
                     >
-                      <input
-                        type="date"
+                      <ManualDateInput
                         value={form.vaccinations[vaccine.key]}
-                        onChange={(event) =>
-                          updateVaccine(vaccine.key, event.target.value)
+                        onChange={(value) =>
+                          updateVaccine(vaccine.key, value)
                         }
                         onBlur={() => touchField(field)}
                         className={fieldClass(field)}
-                        title={`${vaccine.label} প্রদানের তারিখ নির্বাচন করুন`}
+                        title={`${vaccine.label} প্রদানের তারিখ`}
                       />
                     </Field>
                   );
@@ -1515,20 +1654,15 @@ export default function WomenClient() {
                   label="জরায়ু-মুখ ক্যান্সার স্ক্রিনিংয়ের তারিখ"
                   error={fieldError("screening.cervicalCancerDate")}
                 >
-                  <input
-                    type="date"
+                  <ManualDateInput
                     value={form.screening.cervicalCancerDate}
-                    onChange={(event) =>
-                      updateScreening(
-                        "cervicalCancerDate",
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateScreening("cervicalCancerDate", value)
                     }
                     onBlur={() =>
                       touchField("screening.cervicalCancerDate")
                     }
                     className={fieldClass("screening.cervicalCancerDate")}
-                    title="জরায়ু-মুখ ক্যান্সার স্ক্রিনিংয়ের তারিখ"
                   />
                 </Field>
 
@@ -1536,20 +1670,15 @@ export default function WomenClient() {
                   label="স্তন ক্যান্সার স্ক্রিনিংয়ের তারিখ"
                   error={fieldError("screening.breastCancerDate")}
                 >
-                  <input
-                    type="date"
+                  <ManualDateInput
                     value={form.screening.breastCancerDate}
-                    onChange={(event) =>
-                      updateScreening(
-                        "breastCancerDate",
-                        event.target.value
-                      )
+                    onChange={(value) =>
+                      updateScreening("breastCancerDate", value)
                     }
                     onBlur={() =>
                       touchField("screening.breastCancerDate")
                     }
                     className={fieldClass("screening.breastCancerDate")}
-                    title="স্তন ক্যান্সার স্ক্রিনিংয়ের তারিখ"
                   />
                 </Field>
               </div>
@@ -1649,10 +1778,9 @@ export default function WomenClient() {
 
             <div className="mb-5 flex flex-wrap items-end gap-3">
               <Field label="টিকাদান/সেবা প্রদানের তারিখ">
-                <input
-                  type="date"
+                <ManualDateInput
                   value={sessionDate}
-                  onChange={(event) => setSessionDate(event.target.value)}
+                  onChange={setSessionDate}
                   className={inputClass}
                 />
               </Field>
@@ -1790,7 +1918,7 @@ export default function WomenClient() {
                             </td>
 
                             <td className="border border-slate-300 p-2 text-center">
-                              {person.mobile}
+                              {toBanglaNumber(person.mobile || "")}
                             </td>
 
                             <td className="border border-slate-300 p-2 text-center font-semibold text-teal-800">

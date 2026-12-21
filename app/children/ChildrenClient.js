@@ -1,10 +1,9 @@
-
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const BLOCKS = ["ক-১", "ক-২", "খ-১", "খ-২", "গ-১", "গ-২", "ঘ-১", "ঘ-২"];
- 
+
 const DOSES = [
   { key: "bcg", label: "BCG", group: "BCG", days: 0 },
   { key: "opv0", label: "০", group: "OPV", days: 0 },
@@ -30,6 +29,32 @@ function toBanglaNumber(number) {
   );
 }
 
+function toEnglishNumber(value) {
+  return String(value ?? "").replace(/[০-৯]/g, (digit) =>
+    String("০১২৩৪৫৬৭৮৯".indexOf(digit))
+  );
+}
+
+function toBanglaDigits(value) {
+  return toBanglaNumber(value);
+}
+
+function formatBanglaDateInput(value) {
+  const digits = toEnglishNumber(String(value || ""))
+    .replace(/[^0-9]/g, "")
+    .slice(0, 8);
+
+  const bangla = toBanglaNumber(digits);
+
+  if (bangla.length <= 2) return bangla;
+
+  if (bangla.length <= 4) {
+    return `${bangla.slice(0, 2)}/${bangla.slice(2)}`;
+  }
+
+  return `${bangla.slice(0, 2)}/${bangla.slice(2, 4)}/${bangla.slice(4)}`;
+}
+
 const EMPTY = {
   registerSerial: "",
   registrationDate: "",
@@ -47,19 +72,16 @@ const EMPTY = {
 const inputClass =
   "w-full min-w-0 rounded border border-slate-300 bg-white px-2 py-2 text-sm text-slate-900";
 
-// বাংলা লেখা যাচাই।
 function isBanglaText(value) {
   return /^[\u0980-\u09FF\s.,\-()/]+$/u.test(
     String(value || "").trim()
   );
 }
 
-// ইংরেজি সংখ্যায় ১১ ডিজিটের মোবাইল নম্বর যাচাই।
-function isEnglishMobile(value) {
-  return /^[0-9]{11}$/.test(String(value || ""));
+function isMobile(value) {
+  return /^[0-9]{11}$/.test(toEnglishNumber(value));
 }
 
-// বাংলা ঘরের জন্য সতর্কবার্তা।
 function BanglaHint({ value }) {
   if (!value || isBanglaText(value)) return null;
 
@@ -70,14 +92,13 @@ function BanglaHint({ value }) {
   );
 }
 
-// মোবাইল নম্বরের জন্য সতর্কবার্তা।
 function MobileHint({ value }) {
   if (!value) return null;
 
-  if (!/^[0-9]*$/.test(value)) {
+  if (!/^[0-9০-৯]*$/.test(value)) {
     return (
       <p className="mt-1 text-xs font-semibold text-red-600">
-        মোবাইল নম্বর ইংরেজি সংখ্যায় লিখুন। 
+        মোবাইল নম্বর শুধু সংখ্যা দিয়ে লিখুন।
       </p>
     );
   }
@@ -134,7 +155,6 @@ function daysBetween(startDate, endDate) {
   return Math.floor((end - start) / 86400000);
 }
 
-// Penta, PCV ও bOPV-এর পরবর্তী ডোজ আগের ডোজের প্রকৃত তারিখ থেকে গণনা।
 function getDoseDueDate(child, dose) {
   if (!child?.dateOfBirth) return "";
 
@@ -166,10 +186,20 @@ function getDoseDueDate(child, dose) {
     return dateAfter(previousDate, 28);
   }
 
+  // IPV-2 এর আগে IPV-1 দেওয়া থাকতে হবে।
+  // MR-2 এর আগে MR-1 দেওয়া থাকতে হবে।
+  // মূল নির্ধারিত বয়সের সময়সূচি অপরিবর্তিত থাকবে।
+  if (dose.key === "ipv2" && !vaccinations.ipv1) {
+    return "";
+  }
+
+  if (dose.key === "mr2" && !vaccinations.mr1) {
+    return "";
+  }
+
   return dateAfter(child.dateOfBirth, dose.days);
 }
 
-// প্রথমে রেজিস্ট্রেশনের তারিখ, এরপর রেজি. নম্বর অনুযায়ী সাজানো।
 function compareRegistrationOrder(a, b) {
   const dateA = String(a.registrationDate || "");
   const dateB = String(b.registrationDate || "");
@@ -189,7 +219,34 @@ function bdDate(value) {
   if (!value) return "";
 
   const [year, month, day] = value.split("-");
-  return `${day}/${month}/${year}`;
+  return toBanglaDigits(`${day}/${month}/${year}`);
+}
+
+function parseBdDate(value) {
+  const text = toEnglishNumber(String(value || "").trim());
+
+  if (!text) return "";
+
+  const match = text.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+
+  if (!match) return null;
+
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+
+  const date = new Date(year, month - 1, day, 12);
+
+  if (
+    year < 1900 ||
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+
+  return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
 function getAge(date, todayString) {
@@ -203,7 +260,7 @@ function getAge(date, todayString) {
   const days = Math.floor((today - birth) / 86400000);
 
   if (days < 0) return "ভুল জন্মতারিখ";
-  if (days < 30) return `${days} দিন`;
+  if (days < 30) return `${toBanglaNumber(days)} দিন`;
 
   let months =
     (today.getFullYear() - birth.getFullYear()) * 12 +
@@ -212,12 +269,14 @@ function getAge(date, todayString) {
 
   if (today.getDate() < birth.getDate()) months--;
 
-  if (months < 12) return `${Math.max(0, months)} মাস`;
+  if (months < 12) {
+    return `${toBanglaNumber(Math.max(0, months))} মাস`;
+  }
 
   const years = Math.floor(months / 12);
   const remainingMonths = months % 12;
 
-  return `${years} বছর ${remainingMonths} মাস`;
+  return `${toBanglaNumber(years)} বছর ${toBanglaNumber(remainingMonths)} মাস`;
 }
 
 const VACCINE_GROUPS = DOSES.reduce((groups, dose) => {
@@ -304,11 +363,13 @@ export default function ChildrenPage() {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const [highlightedChildId, setHighlightedChildId] = useState("");
+  const [doseDrafts, setDoseDrafts] = useState({});
+
   const [today, setToday] = useState("");
   const [sessionDate, setSessionDate] = useState("");
   const [showTally, setShowTally] = useState(false);
 
-  // আজকের তারিখ নির্ধারণ।
   useEffect(() => {
     let cancelled = false;
 
@@ -322,7 +383,7 @@ export default function ChildrenPage() {
 
       setForm((old) => ({
         ...old,
-        registrationDate: old.registrationDate || todayDate,
+        registrationDate: old.registrationDate || bdDate(todayDate),
       }));
     });
 
@@ -331,7 +392,6 @@ export default function ChildrenPage() {
     };
   }, []);
 
-  // রিফ্রেশের পর একই ট্যাবে আগের নির্বাচিত ব্লক ফিরিয়ে আনা।
   useEffect(() => {
     let cancelled = false;
     let savedBlock = "";
@@ -357,7 +417,6 @@ export default function ChildrenPage() {
     };
   }, []);
 
-  // ব্লক নির্বাচন পরিবর্তন হলে একই ট্যাবে সংরক্ষণ।
   useEffect(() => {
     if (!blockReady) return;
 
@@ -372,7 +431,6 @@ export default function ChildrenPage() {
     }
   }, [block, blockReady]);
 
-  // MongoDB থেকে নির্বাচিত ব্লকের শিশুদের তথ্য লোড।
   const loadData = useCallback(async () => {
     if (!block) {
       setChildren([]);
@@ -400,6 +458,7 @@ export default function ChildrenPage() {
       data.sort(compareRegistrationOrder);
 
       setChildren(data);
+      return data;
     } catch (error) {
       console.error("Load error:", error);
       setMessage(error.message || "তথ্য লোড করতে সমস্যা হয়েছে।");
@@ -409,7 +468,6 @@ export default function ChildrenPage() {
     }
   }, [block]);
 
-  // ব্লক পরিবর্তন হলে MongoDB থেকে তথ্য লোড।
   useEffect(() => {
     if (!blockReady) return;
 
@@ -426,6 +484,24 @@ export default function ChildrenPage() {
     };
   }, [loadData, blockReady]);
 
+  useEffect(() => {
+    if (!highlightedChildId) return;
+
+    const timer = window.setTimeout(() => {
+      const row = document.getElementById(`child-row-${highlightedChildId}`);
+      row?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 150);
+
+    const clearTimer = window.setTimeout(() => {
+      setHighlightedChildId("");
+    }, 8000);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(clearTimer);
+    };
+  }, [highlightedChildId, children]);
+
   function updateField(event) {
     const { name, value } = event.target;
 
@@ -435,16 +511,31 @@ export default function ChildrenPage() {
     }));
   }
 
+  function updateDateField(event) {
+    const { name, value } = event.target;
+    const formatted = formatBanglaDateInput(value);
+
+    setForm((old) => ({
+      ...old,
+      [name]: formatted,
+    }));
+
+    if (name === "registrationDate" && parseBdDate(formatted)) {
+      requestAnimationFrame(() => {
+        document.querySelector('input[name="dateOfBirth"]')?.focus();
+      });
+    }
+  }
+
   function resetForm() {
     setForm({
       ...EMPTY,
-      registrationDate: today,
+      registrationDate: today ? bdDate(today) : "",
     });
 
     setEditing(null);
   }
 
-  // নতুন নিবন্ধন অথবা MongoDB-তে তথ্য আপডেট।
   async function saveChild(event) {
     event.preventDefault();
     setMessage("");
@@ -454,8 +545,11 @@ export default function ChildrenPage() {
       return;
     }
 
-    if (!form.registrationDate) {
-      setMessage("রেজিস্ট্রেশনের তারিখ দিতে হবে।");
+    const registrationDateISO = parseBdDate(form.registrationDate);
+    const dateOfBirthISO = parseBdDate(form.dateOfBirth);
+
+    if (!form.registrationDate || !registrationDateISO) {
+      setMessage("রেজিস্ট্রেশনের তারিখ DD/MM/YYYY ফরম্যাটে সঠিকভাবে লিখুন।");
       return;
     }
 
@@ -469,8 +563,8 @@ export default function ChildrenPage() {
       return;
     }
 
-    if (!form.dateOfBirth) {
-      setMessage("শিশুর জন্মতারিখ দিতে হবে।");
+    if (!form.dateOfBirth || !dateOfBirthISO) {
+      setMessage("জন্ম তারিখ DD/MM/YYYY ফরম্যাটে সঠিকভাবে লিখুন।");
       return;
     }
 
@@ -489,25 +583,21 @@ export default function ChildrenPage() {
       return;
     }
 
-    // মোবাইল নম্বর অবশ্যই ইংরেজি সংখ্যায় ১১ ডিজিট হতে হবে।
-    if (!isEnglishMobile(form.mobile.trim())) {
-      setMessage(
-        "মোবাইল নম্বর অবশ্যই ইংরেজি সংখ্যায় ঠিক ১১ ডিজিট হতে হবে।"
-      );
+    if (!isMobile(form.mobile.trim())) {
+      setMessage("মোবাইল নম্বর অবশ্যই ঠিক ১১ ডিজিট হতে হবে।");
       return;
     }
 
-    if (form.dateOfBirth > today) {
+    if (dateOfBirthISO > today) {
       setMessage("জন্মতারিখ ভবিষ্যতের হতে পারে না।");
       return;
     }
 
-    if (form.registrationDate > today) {
+    if (registrationDateISO > today) {
       setMessage("রেজিস্ট্রেশনের তারিখ ভবিষ্যতের হতে পারে না।");
       return;
     }
 
-    // নির্দিষ্ট তথ্যগুলো বাংলায় লেখা বাধ্যতামূলক।
     const banglaFields = [
       ["registerSerial", "রেজি. নম্বর"],
       ["childName", "শিশুর নাম"],
@@ -540,13 +630,13 @@ export default function ChildrenPage() {
 
     const data = {
       registerSerial: form.registerSerial.trim(),
-      registrationDate: form.registrationDate,
+      registrationDate: registrationDateISO,
       childName: form.childName.trim(),
       sex: form.sex,
-      dateOfBirth: form.dateOfBirth,
+      dateOfBirth: dateOfBirthISO,
       guardianName: form.guardianName.trim(),
       village: form.village.trim(),
-      mobile: form.mobile.trim(),
+      mobile: toEnglishNumber(form.mobile.trim()),
       holdingNumber: form.holdingNumber || "",
       remarks: form.remarks || "",
       blockCode: block,
@@ -573,14 +663,32 @@ export default function ChildrenPage() {
         throw new Error(result.message || "তথ্য সংরক্ষণ করা যায়নি।");
       }
 
+      const wasNewRegistration = !editing;
+      const savedSerial = form.registerSerial.trim();
+      const savedName = form.childName.trim();
+
       setMessage(
         editing
           ? "শিশুর তথ্য আপডেট হয়েছে।"
           : "নতুন শিশু নিবন্ধন সম্পন্ন হয়েছে।"
       );
 
+      const savedRows = await loadData();
       resetForm();
-      await loadData();
+
+      if (wasNewRegistration) {
+        setSearch("");
+
+        const savedChild = savedRows?.find(
+          (item) =>
+            String(item.registerSerial || "").trim() === savedSerial &&
+            String(item.childName || "").trim() === savedName
+        );
+
+        if (savedChild?.id) {
+          setHighlightedChildId(String(savedChild.id));
+        }
+      }
     } catch (error) {
       console.error("Save error:", error);
       setMessage(error.message || "তথ্য সংরক্ষণ করা যায়নি।");
@@ -593,64 +701,131 @@ export default function ChildrenPage() {
     setForm({
       ...EMPTY,
       ...child,
+      registrationDate: bdDate(child.registrationDate),
+      dateOfBirth: bdDate(child.dateOfBirth),
+      mobile: toBanglaDigits(child.mobile || ""),
       vaccinations: child.vaccinations || {},
     });
 
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  // MongoDB-তে টিকার প্রকৃত তারিখ সংরক্ষণ।
- 
-async function saveDose(child, key, value) {
-  try {
-    const vaccinations = {
-      ...(child.vaccinations || {}),
-      [key]: value,
-    };
+  async function handleDoseDateChange(child, key, event) {
+    const value = event.target.value;
+    const currentInput = event.target;
 
-    const response = await fetch(
-      `/api/children/${encodeURIComponent(child.id)}`,
-      {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ vaccinations }),
-      }
-    );
+    const draftKey = `${child.id}:${key}`;
+    const formatted = formatBanglaDateInput(value);
 
-    const result = await response.json();
+    setDoseDrafts((old) => ({
+      ...old,
+      [draftKey]: formatted,
+    }));
 
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.message || "টিকার তারিখ সংরক্ষণ করা যায়নি।"
-      );
+    if (formatted.trim() === "") {
+      const saved = await saveDose(child, key, "");
+
+      if (!saved) return;
+
+      setDoseDrafts((old) => {
+        const next = { ...old };
+        delete next[draftKey];
+        return next;
+      });
+
+      return;
     }
 
-    // শুধু সংশ্লিষ্ট শিশুর তথ্য আপডেট হবে।
-    setChildren((previousChildren) =>
-      previousChildren.map((item) =>
-        item.id === child.id
-          ? {
-              ...item,
-              vaccinations:
-                result.child?.vaccinations || vaccinations,
-            }
-          : item
-      )
-    );
+    const parsed = parseBdDate(formatted);
 
-    setMessage("টিকার প্রকৃত তারিখ সংরক্ষণ হয়েছে।");
-  } catch (error) {
-    console.error("Vaccine save error:", error);
-    setMessage(
-      error.message || "টিকার তারিখ সংরক্ষণ করা যায়নি।"
-    );
+    if (parsed) {
+      const saved = await saveDose(child, key, parsed);
+
+      if (!saved) return;
+
+      setDoseDrafts((old) => {
+        const next = { ...old };
+        delete next[draftKey];
+        return next;
+      });
+
+      requestAnimationFrame(() => {
+        const allDateInputs = Array.from(
+          document.querySelectorAll("input[data-dose-date]")
+        );
+
+        const currentIndex = allDateInputs.indexOf(currentInput);
+        const nextInput = allDateInputs[currentIndex + 1];
+
+        nextInput?.focus();
+      });
+    }
   }
-}
 
+  function validateDoseDateOnBlur(child, key) {
+    const draftKey = `${child.id}:${key}`;
+    const draft = doseDrafts[draftKey];
 
-  // MongoDB থেকে শিশুর তথ্য মুছে ফেলা।
+    if (draft === undefined || draft.trim() === "") return;
+
+    if (!parseBdDate(draft)) {
+      setMessage(
+        "টিকার তারিখ DD/MM/YYYY ফরম্যাটে সঠিকভাবে লিখুন। যেমন: ২১/১২/২০২৬।"
+      );
+    }
+  }
+
+  async function saveDose(child, key, value) {
+    try {
+      const vaccinations = {
+        ...(child.vaccinations || {}),
+        [key]: value,
+      };
+
+      const response = await fetch(
+        `/api/children/${encodeURIComponent(child.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ vaccinations }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "টিকার তারিখ সংরক্ষণ করা যায়নি।"
+        );
+      }
+
+      setChildren((previousChildren) =>
+        previousChildren.map((item) =>
+          item.id === child.id
+            ? {
+                ...item,
+                vaccinations:
+                  result.child?.vaccinations || vaccinations,
+              }
+            : item
+        )
+      );
+
+      setMessage("টিকার প্রকৃত তারিখ সংরক্ষণ হয়েছে।");
+      return true;
+    } catch (error) {
+      console.error("Vaccine save error:", error);
+
+      setMessage(
+        error.message || "টিকার তারিখ সংরক্ষণ করা যায়নি।"
+      );
+
+      return false;
+    }
+  }
+
   async function removeChild(child) {
     const confirmed = window.confirm(
       `${child.childName} - এই তথ্য মুছে ফেলতে চাও?`
@@ -681,7 +856,7 @@ async function saveDose(child, key, value) {
   }
 
   const filtered = useMemo(() => {
-    const term = search.trim().toLowerCase();
+    const term = toEnglishNumber(search.trim()).toLowerCase();
 
     if (!term) return children;
 
@@ -693,12 +868,11 @@ async function saveDose(child, key, value) {
         child.village,
         child.mobile,
       ].some((value) =>
-        String(value || "").toLowerCase().includes(term)
+        toEnglishNumber(String(value || "")).toLowerCase().includes(term)
       )
     );
   }, [children, search]);
 
-  // সেশনের তারিখ অনুযায়ী প্রাপ্য ডোজ।
   const tally = useMemo(() => {
     if (!sessionDate) return [];
 
@@ -720,10 +894,66 @@ async function saveDose(child, key, value) {
           const dueDate = getDoseDueDate(child, dose);
           const actualDate = vaccinations[dose.key];
 
+          // ইতোমধ্যে টিকা দেওয়া থাকলে আর প্রাপ্য নয়।
+          if (actualDate) return false;
+
+          // IPV-1 দেওয়া না হলে IPV-2 আসবে না।
+          if (dose.key === "ipv2") {
+            const firstDoseDate = vaccinations.ipv1;
+
+            if (!firstDoseDate) return false;
+
+            // IPV-1 একই সেশনে দেওয়া হলে IPV-2 আসবে না।
+            if (firstDoseDate >= sessionDate) return false;
+
+            // IPV-2-এর মূল নির্ধারিত সময় ১৫৪ দিন।
+            // তবে এটি MR-1-এর সঙ্গে একই সেশনে দিতে হবে।
+            // MR-1 এখনো দেওয়া না থাকলে MR-1-এর নির্ধারিত
+            // তারিখ পার হওয়ার পর IPV-2 দেখাবে।
+            const mr1Date = vaccinations.mr1;
+            const mr1DueDate = dateAfter(child.dateOfBirth, 270);
+
+            if (!mr1Date) {
+              if (!mr1DueDate || mr1DueDate > sessionDate) {
+                return false;
+              }
+            } else {
+              // MR-1 আগে দেওয়া থাকলে শুধু MR-1 দেওয়ার
+              // একই সেশনে IPV-2 বকেয়া হিসেবে দেখাবে।
+              if (mr1Date !== sessionDate) return false;
+            }
+          }
+
+          // MR-1 দেওয়া না হলে MR-2 আসবে না।
+          if (dose.key === "mr2") {
+            const firstDoseDate = vaccinations.mr1;
+
+            if (!firstDoseDate) return false;
+
+            // MR-1 একই সেশনে দেওয়া হলে MR-2 আসবে না।
+            if (firstDoseDate >= sessionDate) return false;
+          }
+
+          // TCV-এর নিজস্ব নির্ধারিত সময় জন্মের ৪৫০ দিন পর।
+          // MR-1 দেওয়া থাকলে MR-2-এর সঙ্গে TCV একসঙ্গে আসবে।
+          // MR-2 আগে দেওয়া হয়ে থাকলেও TCV বাকি থাকলে
+          // ৪৫০ দিন পূর্ণ হওয়ার পর TCV প্রাপ্য দেখাবে।
+          if (dose.key === "tcv") {
+            const mr1Date = vaccinations.mr1;
+            const mr2Date = vaccinations.mr2;
+
+            // MR-2 দেওয়া না থাকলে MR-1 আগে দেওয়া থাকতে হবে।
+            if (!mr2Date) {
+              if (!mr1Date) return false;
+
+              // MR-1 একই সেশনে দেওয়া হলে TCV আসবে না।
+              if (mr1Date >= sessionDate) return false;
+            }
+          }
+
           return Boolean(
             dueDate &&
-              dueDate <= sessionDate &&
-              !actualDate
+            dueDate <= sessionDate
           );
         });
 
@@ -777,7 +1007,6 @@ async function saveDose(child, key, value) {
     return rows;
   }, [children, sessionDate]);
 
-  // ব্লক লোড হওয়া পর্যন্ত অপেক্ষা।
   if (!blockReady) {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-100 p-5 text-slate-900">
@@ -788,7 +1017,6 @@ async function saveDose(child, key, value) {
     );
   }
 
-  // ব্লক নির্বাচন।
   if (!block) {
     return (
       <main className="min-h-screen bg-slate-100 p-5 text-slate-900">
@@ -878,11 +1106,13 @@ async function saveDose(child, key, value) {
             <Field label="রেজিস্ট্রেশনের তারিখ *">
               <input
                 className={inputClass}
-                type="date"
+                type="text"
                 name="registrationDate"
+                inputMode="numeric"
+                placeholder="দিন/মাস/বছর"
+                maxLength={10}
                 value={form.registrationDate}
-                onChange={updateField}
-                max={today || undefined}
+                onChange={updateDateField}
                 required
               />
             </Field>
@@ -914,11 +1144,13 @@ async function saveDose(child, key, value) {
             <Field label="জন্ম তারিখ *">
               <input
                 className={inputClass}
-                type="date"
+                type="text"
                 name="dateOfBirth"
+                inputMode="numeric"
+                placeholder="দিন/মাস/বছর"
+                maxLength={10}
                 value={form.dateOfBirth}
-                onChange={updateField}
-                max={today || undefined}
+                onChange={updateDateField}
                 required
               />
             </Field>
@@ -952,7 +1184,7 @@ async function saveDose(child, key, value) {
                 type="tel"
                 inputMode="numeric"
                 maxLength={11}
-                placeholder=""
+                placeholder="০১৭১২৩৪৫৬৭৮"
                 value={form.mobile}
                 onChange={updateField}
                 required
@@ -1002,7 +1234,7 @@ async function saveDose(child, key, value) {
           </form>
         </section>
 
-        <section className="register-print rounded-xl bg-white p-4 shadow">
+        <section id="register-list" className="register-print rounded-xl bg-white p-4 shadow">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold">
@@ -1010,7 +1242,7 @@ async function saveDose(child, key, value) {
               </h2>
 
               <p className="text-sm text-slate-600">
-                ব্লক: {block} | মোট শিশু: {children.length} জন
+                ব্লক: {block} | মোট শিশু: {toBanglaNumber(children.length)} জন
               </p>
             </div>
 
@@ -1076,8 +1308,15 @@ async function saveDose(child, key, value) {
                 <tbody>
                   {filtered.map((child, index) => (
                     <tr
+                      id={`child-row-${child.id}`}
                       key={child.id}
-                      className={index % 2 ? "bg-slate-50" : "bg-white"}
+                      className={
+                        child.id === highlightedChildId
+                          ? "bg-amber-200 ring-2 ring-inset ring-amber-500"
+                          : index % 2
+                            ? "bg-slate-50"
+                            : "bg-white"
+                      }
                     >
                       <td>{child.registerSerial}</td>
                       <td>{bdDate(child.registrationDate)}</td>
@@ -1086,7 +1325,7 @@ async function saveDose(child, key, value) {
                       <td>{bdDate(child.dateOfBirth)}</td>
                       <td>{child.guardianName}</td>
                       <td>{child.village}</td>
-                      <td>{child.mobile}</td>
+                      <td>{toBanglaDigits(child.mobile || "")}</td>
                       <td>{child.holdingNumber}</td>
                       <td>{getAge(child.dateOfBirth, today)}</td>
 
@@ -1105,13 +1344,21 @@ async function saveDose(child, key, value) {
                       {DOSES.map((dose) => (
                         <td key={dose.key}>
                           <input
-                            aria-label={`${child.childName} ${dose.group} ${dose.label}`}
-                            type="date"
-                            className="dose-input"
-                            value={child.vaccinations?.[dose.key] || ""}
-                            onChange={(event) =>
-                              saveDose(child, dose.key, event.target.value)
+                            aria-label={`${child.childName} ${dose.group} ${dose.label} টিকার তারিখ`}
+                            type="text"
+                            inputMode="numeric"
+                            placeholder="দিন/মাস/বছর"
+                            maxLength={10}
+                            data-dose-date
+                            className="dose-input rounded border border-slate-300 px-1 py-2 text-center"
+                            value={
+                              doseDrafts[`${child.id}:${dose.key}`] ??
+                              bdDate(child.vaccinations?.[dose.key] || "")
                             }
+                            onChange={(event) =>
+                              handleDoseDateChange(child, dose.key, event)
+                            }
+                            onBlur={() => validateDoseDateOnBlur(child, dose.key)}
                           />
                         </td>
                       ))}
@@ -1151,7 +1398,9 @@ async function saveDose(child, key, value) {
           )}
 
           <p className="mt-3 text-xs text-slate-500">
-            টিকার ঘরে প্রকৃত টিকা প্রদানের তারিখ লিখবে। তারিখ পরিবর্তন করলে সংরক্ষিত হবে।
+            টিকার তারিখ বাংলা বা ইংরেজি সংখ্যায় দিন/মাস/বছর ফরম্যাটে লিখুন।
+            দুটি সংখ্যা লেখার পর / স্বয়ংক্রিয়ভাবে বসবে। যেমন: ২১/১২/২০২৬।
+            সঠিক তারিখ লিখলে MongoDB-তে সংরক্ষিত হবে।
           </p>
         </section>
 
@@ -1194,12 +1443,14 @@ async function saveDose(child, key, value) {
                 </div>
 
                 <div className="mb-3 flex flex-wrap justify-between gap-2 text-sm font-semibold text-slate-800">
-                  <span>মোট শিশু: {tally.length} জন</span>
+                  <span>মোট শিশু: {toBanglaNumber(tally.length)} জন</span>
                   <span>
                     মোট প্রাপ্য টিকা:{" "}
-                    {tally.reduce(
-                      (total, row) => total + row.due.length,
-                      0
+                    {toBanglaNumber(
+                      tally.reduce(
+                        (total, row) => total + row.due.length,
+                        0
+                      )
                     )}{" "}
                     ডোজ
                   </span>
@@ -1244,7 +1495,7 @@ async function saveDose(child, key, value) {
                               </td>
                               <td>{bdDate(row.child.dateOfBirth)}</td>
                               <td>{row.child.guardianName || ""}</td>
-                              <td>{row.child.mobile || ""}</td>
+                              <td>{toBanglaDigits(row.child.mobile || "")}</td>
 
                               {dueDoseColumns.map((dose) => (
                                 <td key={dose.key}>
@@ -1277,15 +1528,17 @@ async function saveDose(child, key, value) {
 
                               {dueDoseColumns.map((dose) => (
                                 <th key={dose.key}>
-                                  {tally.reduce(
-                                    (count, row) =>
-                                      count +
-                                      (row.due.some(
-                                        (item) => item.key === dose.key
-                                      )
-                                        ? 1
-                                        : 0),
-                                    0
+                                  {toBanglaNumber(
+                                    tally.reduce(
+                                      (count, row) =>
+                                        count +
+                                        (row.due.some(
+                                          (item) => item.key === dose.key
+                                        )
+                                          ? 1
+                                          : 0),
+                                      0
+                                    )
                                   )}
                                 </th>
                               ))}
@@ -1353,6 +1606,7 @@ async function saveDose(child, key, value) {
 
         .dose-input {
           width: 105px;
+          min-width: 105px;
           font-size: 10px;
           color: #111827;
           background: white;
